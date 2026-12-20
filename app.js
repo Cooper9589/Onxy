@@ -110,12 +110,10 @@ function listen(){
   ];
 }
 function sync(){
-  const t=location.hash.slice(1), inMenu=t==="menu"||t==="friends";
   const m=document.querySelector('.nav a[data-tab="menu"]');
-  const h=document.querySelector('.nav a[data-tab="home"]');
-  if(m)m.classList.toggle("dot",!inMenu&&incoming.length>0);
-  if(h)h.classList.toggle("dot",inMenu&&incoming.length>0);
-  if(t==="friends")drawLists(); else if(t==="menu")renderMenu();
+  if(m)m.classList.toggle("dot",incoming.length>0);
+  renderDrawer();
+  if(location.hash==="#friends")drawLists();
 }
 async function accept(r){
   const id=[r.from,r.to].sort().join("_"), b=db.batch();
@@ -137,15 +135,45 @@ async function addFriend(raw){
   await db.collection("requests").doc(me.uid+"_"+ou).set({from:me.uid,to:ou,fromName:myName,toName:od.username,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
   return "ส่งคำขอเป็นเพื่อนให้ "+od.username+" แล้ว";
 }
+function doLogout(){toggleDrawer(false);location.hash="#home";auth.signOut();}
+function syncLogoutBtn(){
+  let b=$("logout");
+  if(!me){if(b)b.remove();return;}
+  if(!b){
+    b=document.createElement("button");
+    b.type="button"; b.id="logout"; b.className="logout-btn";
+    b.innerHTML=`<i style='--i:${ICON.out}'></i><span>ออกจากระบบ</span>`;
+    b.onclick=doLogout;
+    document.body.appendChild(b);
+  }
+}
+function renderDrawer(){
+  const body=$("drawerBody"); if(!body)return;
+  syncLogoutBtn();
+  if(!me){body.innerHTML="";return;}
+  const n=incoming.length, on=location.hash==="#friends"?" on":"";
+  body.innerHTML=`<div class="drawer-who">เข้าสู่ระบบเป็น <b>${esc(myName)}</b></div>
+    <a class="drawer-item${on}" href="#friends" id="drawerFriends"><i style='--i:${ICON.friends}'></i><span>เพื่อน</span>${n?`<em>${n}</em>`:""}</a>
+    <button type="button" class="drawer-item drawer-out" id="drawerLogout"><i style='--i:${ICON.out}'></i><span>ออกจากระบบ</span></button>`;
+  $("drawerFriends").onclick=()=>toggleDrawer(false);
+  $("drawerLogout").onclick=doLogout;
+}
+function toggleDrawer(force){
+  const d=$("drawer"), bg=$("drawerBg"); if(!d||!bg)return;
+  const open=typeof force==="boolean"?force:!d.classList.contains("open");
+  d.classList.toggle("open",open);
+  d.setAttribute("aria-hidden",open?"false":"true");
+  bg.hidden=!open;
+  const m=document.querySelector('.nav a[data-tab="menu"]');
+  if(m)m.classList.toggle("on",open);
+  if(open)renderDrawer();
+}
 function renderMenu(){
-  const p=$("page"); if(!me){p.innerHTML="";return;}
-  p.innerHTML=`<p class="who">เข้าสู่ระบบเป็น <b>${esc(myName)}</b></p>
-    <button class="logout-btn" id="logout"><i style='--i:${ICON.out}'></i><span>ออกจากระบบ</span></button>`;
-  $("logout").onclick=()=>{location.hash="#home";auth.signOut();};
+  toggleDrawer(true);
 }
 function renderFriends(){
   const p=$("page"); if(!me){p.innerHTML="";return;}
-  p.innerHTML=`<a class="back" href="#menu">‹ Menu</a>
+  p.innerHTML=`<a class="back" href="#home">‹ Home</a>
     <form id="addf"><input id="fname" placeholder="ชื่อผู้ใช้ของเพื่อน" maxlength="16" autocomplete="off"><button class="btn">เพิ่มเพื่อน</button></form>
     <p id="fmsg" class="note"></p><div id="flists"></div>`;
   const say=t=>{$("fmsg").textContent=t;};
@@ -179,38 +207,29 @@ function drawLists(){
 }
 
 /* ---------- เปลี่ยนหน้า ---------- */
-function updateNav(t){
-  const inMenu=t==="menu"||t==="friends";
-  const homeLink=document.querySelector('.nav a[data-tab="home"]');
-  const menuLink=document.querySelector('.nav a[data-tab="menu"]');
-  if(homeLink){
-    if(inMenu){
-      homeLink.href="#friends";
-      homeLink.querySelector("i").style.setProperty("--i",ICON.friends);
-      homeLink.querySelector("span").textContent="Friends";
-    }else{
-      homeLink.href="#home";
-      homeLink.querySelector("i").style.setProperty("--i","url(icons/home.png)");
-      homeLink.querySelector("span").textContent="Home";
-    }
-  }
-  if(menuLink)menuLink.href=inMenu?"#home":"#menu";
+function show(){
+  let t=location.hash.slice(1); if(!tabs.includes(t))t="home";
+  if(t==="menu"){toggleDrawer(true);return;}
+  toggleDrawer(false);
+  $("title").textContent=names[t];
   document.querySelectorAll(".nav a").forEach(a=>{
-    const on=(a.dataset.tab==="home"&&t==="friends")||(a.dataset.tab==="menu"&&t==="menu")||a.dataset.tab===t;
+    const on=a.dataset.tab===t;
     a.classList.toggle("on",on);
     on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
   });
-  if(menuLink)menuLink.classList.toggle("dot",!inMenu&&incoming.length>0);
-  if(homeLink)homeLink.classList.toggle("dot",inMenu&&incoming.length>0);
-}
-function show(){
-  let t=location.hash.slice(1); if(!tabs.includes(t))t="home";
-  $("title").textContent=names[t];
-  updateNav(t);
   const page=$("page");
-  if(t==="menu"||t==="friends"){$("state").hidden=true;page.hidden=false;(t==="menu"?renderMenu:renderFriends)();}
+  if(t==="friends"){$("state").hidden=true;page.hidden=false;renderFriends();}
   else{page.hidden=true;page.innerHTML="";load(t);}
 }
+document.querySelector('.nav a[data-tab="menu"]').addEventListener("click",e=>{
+  e.preventDefault();
+  toggleDrawer();
+});
+document.querySelectorAll('.nav a:not([data-tab="menu"])').forEach(a=>{
+  a.addEventListener("click",()=>toggleDrawer(false));
+});
+$("drawerBg").addEventListener("click",()=>toggleDrawer(false));
+addEventListener("keydown",e=>{if(e.key==="Escape")toggleDrawer(false);});
 addEventListener("hashchange",show);
 show();
 
