@@ -110,9 +110,12 @@ function listen(){
   ];
 }
 function sync(){
+  const t=location.hash.slice(1), inMenu=t==="menu"||t==="friends";
   const m=document.querySelector('.nav a[data-tab="menu"]');
-  if(m)m.classList.toggle("dot",incoming.length>0);
-  if(location.hash==="#friends")drawLists(); else if(location.hash==="#menu")renderMenu();
+  const h=document.querySelector('.nav a[data-tab="home"]');
+  if(m)m.classList.toggle("dot",!inMenu&&incoming.length>0);
+  if(h)h.classList.toggle("dot",inMenu&&incoming.length>0);
+  if(t==="friends")drawLists(); else if(t==="menu")renderMenu();
 }
 async function accept(r){
   const id=[r.from,r.to].sort().join("_"), b=db.batch();
@@ -136,10 +139,8 @@ async function addFriend(raw){
 }
 function renderMenu(){
   const p=$("page"); if(!me){p.innerHTML="";return;}
-  const n=incoming.length;
-  p.innerHTML=`<p class="who">เข้าสู่ระบบเป็น <b>${esc(myName)}</b></p><div class="tiles">
-    <a class="tile on" href="#friends"><i style='--i:${ICON.friends}'></i><span>Friends</span>${n?`<em>${n}</em>`:""}</a>
-    <button class="tile" id="logout"><i style='--i:${ICON.out}'></i><span>ออกจากระบบ</span></button></div>`;
+  p.innerHTML=`<p class="who">เข้าสู่ระบบเป็น <b>${esc(myName)}</b></p>
+    <button class="logout-btn" id="logout"><i style='--i:${ICON.out}'></i><span>ออกจากระบบ</span></button>`;
   $("logout").onclick=()=>{location.hash="#home";auth.signOut();};
 }
 function renderFriends(){
@@ -178,15 +179,34 @@ function drawLists(){
 }
 
 /* ---------- เปลี่ยนหน้า ---------- */
-function show(){
-  let t=location.hash.slice(1); if(!tabs.includes(t))t="home";
-  const navTab=t==="friends"?"menu":t;
-  $("title").textContent=names[t];
+function updateNav(t){
+  const inMenu=t==="menu"||t==="friends";
+  const homeLink=document.querySelector('.nav a[data-tab="home"]');
+  const menuLink=document.querySelector('.nav a[data-tab="menu"]');
+  if(homeLink){
+    if(inMenu){
+      homeLink.href="#friends";
+      homeLink.querySelector("i").style.setProperty("--i",ICON.friends);
+      homeLink.querySelector("span").textContent="Friends";
+    }else{
+      homeLink.href="#home";
+      homeLink.querySelector("i").style.setProperty("--i","url(icons/home.png)");
+      homeLink.querySelector("span").textContent="Home";
+    }
+  }
+  if(menuLink)menuLink.href=inMenu?"#home":"#menu";
   document.querySelectorAll(".nav a").forEach(a=>{
-    const on=a.dataset.tab===navTab;
+    const on=(a.dataset.tab==="home"&&t==="friends")||(a.dataset.tab==="menu"&&t==="menu")||a.dataset.tab===t;
     a.classList.toggle("on",on);
     on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
   });
+  if(menuLink)menuLink.classList.toggle("dot",!inMenu&&incoming.length>0);
+  if(homeLink)homeLink.classList.toggle("dot",inMenu&&incoming.length>0);
+}
+function show(){
+  let t=location.hash.slice(1); if(!tabs.includes(t))t="home";
+  $("title").textContent=names[t];
+  updateNav(t);
   const page=$("page");
   if(t==="menu"||t==="friends"){$("state").hidden=true;page.hidden=false;(t==="menu"?renderMenu:renderFriends)();}
   else{page.hidden=true;page.innerHTML="";load(t);}
