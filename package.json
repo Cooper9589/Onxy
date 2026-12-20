@@ -1,0 +1,20 @@
+{
+  "name": "onxy",
+  "version": "1.0.0",
+  "description": "Onxy",
+  "main": "main.js",
+  "author": { "name": "Onxy", "email": "onxy@example.com" },
+  "homepage": "https://github.com/Cooper9589/Onxy",
+  "scripts": { "start": "electron .", "dist": "electron-builder --publish never" },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "com.onxy.app",
+    "productName": "Onxy",
+    "files": ["main.js", "index.html", "style.css", "app.js", "icons/**"],
+    "icon": "icons/icon-512.png",
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }], "category": "public.app-category.games" },
+    "linux": { "target": "AppImage", "category": "Game" }
+  }
+}
