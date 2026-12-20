@@ -20,9 +20,29 @@
 const tabs=["home","charts","chat","avatar","menu"];
 const names={home:"Home",charts:"Charts",chat:"Chat",avatar:"Avatar",menu:"Menu"};
 
+/* แหล่งข้อมูลของแต่ละหน้า: ตอนนี้ยังไม่มี ต่อไปใส่ฟังก์ชันดึงข้อมูลตรงนี้ เช่น home: () => fetch("...").then(r => r.json())
+   ถ้าโหลดเกิน 0.25 วินาที จะขึ้น "กำลังโหลด..." ถ้าไม่มีข้อมูลจะขึ้น "ยังไม่มีรายการ" */
+const sources={};
+const renderers={};
+let seq=0;
+async function load(t){
+  const state=document.getElementById("state"), msg=document.getElementById("msg"), me=++seq;
+  state.hidden=false;
+  const fn=sources[t];
+  if(!fn){msg.textContent="ยังไม่มีรายการ";return;}
+  const timer=setTimeout(()=>{if(me===seq)msg.textContent="กำลังโหลด...";},250);
+  try{
+    const items=await fn();
+    clearTimeout(timer); if(me!==seq)return;
+    if(items&&items.length){state.hidden=true;(renderers[t]||(()=>{}))(items);}
+    else msg.textContent="ยังไม่มีรายการ";
+  }catch(e){clearTimeout(timer);if(me===seq)msg.textContent="โหลดไม่สำเร็จ";}
+}
+
 function show(){
   const t=tabs.includes(location.hash.slice(1))?location.hash.slice(1):"home";
   document.getElementById("title").textContent=names[t];
+  load(t);
   document.querySelectorAll(".nav a").forEach(a=>{
     const on=a.dataset.tab===t;
     a.classList.toggle("on",on);

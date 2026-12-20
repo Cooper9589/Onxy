@@ -73,3 +73,4 @@ main{
 .loader i.b{background:#7cc0ff;animation-duration:.9s}
 @keyframes chase{from{opacity:1}to{opacity:.1}}
 @media (prefers-reduced-motion:reduce){.loader i{animation:none;opacity:.6}}
+[hidden]{display:none!important}
