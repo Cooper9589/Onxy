@@ -19,7 +19,7 @@ jobs:
       - name: Prepare web files
         run: |
           mkdir www
-          cp index.html style.css app.js manifest.json sw.js www/
+          cp index.html style.css app.js firebase-config.js manifest.json sw.js www/
           cp -r icons www/icons
       - run: npx cap add android
       - run: npx cap sync android
