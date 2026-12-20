@@ -65,3 +65,11 @@ main{
   .nav a.on{background:var(--blue-soft)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* pixel loader */
+.loader{position:relative;width:112px;height:112px}
+.loader i{position:absolute;display:block;width:8px;height:8px;background:var(--blue);
+  animation:chase 1.2s steps(6,end) infinite}
+.loader i.b{background:#7cc0ff;animation-duration:.9s}
+@keyframes chase{from{opacity:1}to{opacity:.1}}
+@media (prefers-reduced-motion:reduce){.loader i{animation:none;opacity:.6}}
