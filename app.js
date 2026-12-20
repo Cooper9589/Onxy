@@ -4,7 +4,6 @@ const names={home:"Home",charts:"Charts",chat:"Chat",avatar:"Avatar",menu:"Menu"
 function show(){
   const t=tabs.includes(location.hash.slice(1))?location.hash.slice(1):"home";
   document.getElementById("title").textContent=names[t];
-  document.title="Onxy - "+names[t];
   document.querySelectorAll(".nav a").forEach(a=>{
     const on=a.dataset.tab===t;
     a.classList.toggle("on",on);
