@@ -25,14 +25,20 @@ jobs:
       - run: npx cap sync android
       - name: App icon
         run: |
-          R=android/app/src/main/res
-          rm -rf $R/mipmap-anydpi-v26
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            n=${d%%:*}; s=${d##*:}
-            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
-              convert icons/icon-512.png -background white -flatten -resize ${s}x${s} $R/mipmap-$n/$f.png
-            done
-          done
+          pip install --break-system-packages pillow
+          python3 - <<'PY'
+          import shutil
+          from PIL import Image
+          R = "android/app/src/main/res"
+          shutil.rmtree(R + "/mipmap-anydpi-v26", ignore_errors=True)
+          im = Image.open("icons/icon-512.png").convert("RGBA")
+          bg = Image.new("RGBA", im.size, "white")
+          bg.alpha_composite(im)
+          bg = bg.convert("RGB")
+          for n, s in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+              for f in ("ic_launcher", "ic_launcher_round", "ic_launcher_foreground"):
+                  bg.resize((s, s), Image.LANCZOS).save(f"{R}/mipmap-{n}/{f}.png")
+          PY
       - name: Build APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
