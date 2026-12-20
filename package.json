@@ -24,9 +24,10 @@
     "productName": "Onxy",
     "files": [
       "main.js",
-      "index.html",
-      "style.css",
+      "*.html",
+      "*.css",
       "app.js",
+      "firebase-config.js",
       "icons/**"
     ],
     "icon": "icons/icon-512.png",
