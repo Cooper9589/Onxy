@@ -105,7 +105,7 @@ function listen(){
     db.collection("requests").where("from","==",u).onSnapshot(s=>{outgoing=reqs(s);got.o=1;sync();},bad),
     db.collection("friends").where("users","array-contains",u).onSnapshot(s=>{
       friends=s.docs.map(d=>{const x=d.data(),o=x.users.find(k=>k!==u);return {id:d.id,other:o,name:(x.names||{})[o]||"?"};});
-      got.f=1;sync();
+      got.f=1;sync();loadPresence();
     },bad)
   ];
 }
@@ -113,7 +113,7 @@ function sync(){
   const m=document.querySelector('.nav a[data-tab="menu"]');
   if(m)m.classList.toggle("dot",incoming.length>0);
   renderDrawer();
-  if(location.hash==="#friends")drawLists();
+  if(location.hash==="#friends"){drawLists();renderResults();}
 }
 async function accept(r){
   const id=[r.from,r.to].sort().join("_"), b=db.batch();
@@ -121,21 +121,76 @@ async function accept(r){
   b.delete(db.collection("requests").doc(r.id));
   await b.commit();
 }
-async function addFriend(raw){
-  const n=raw.trim().replace(/\s+/g," ").toLowerCase();
-  if(!n)return "กรอกชื่อผู้ใช้ของเพื่อนก่อน";
-  if(n===myName.toLowerCase())return "เพิ่มตัวเองไม่ได้";
-  const q=await db.collection("users").where("usernameLower","==",n).limit(1).get();
-  if(q.empty)return "ไม่พบผู้ใช้นี้";
-  const o=q.docs[0], ou=o.id, od=o.data();
-  if(friends.some(f=>f.other===ou))return "เป็นเพื่อนกันอยู่แล้ว";
-  if(outgoing.some(r=>r.to===ou))return "ส่งคำขอไปแล้ว รอเขาตอบรับ";
-  const inc=incoming.find(r=>r.from===ou);
-  if(inc){await accept(inc);return "เขาส่งคำขอมาก่อนแล้ว ตอนนี้เป็นเพื่อนกันแล้ว";}
-  await db.collection("requests").doc(me.uid+"_"+ou).set({from:me.uid,to:ou,fromName:myName,toName:od.username,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-  return "ส่งคำขอเป็นเพื่อนให้ "+od.username+" แล้ว";
+async function sendRequest(ou,name){
+  await db.collection("requests").doc(me.uid+"_"+ou).set({from:me.uid,to:ou,fromName:myName,toName:name,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
 }
-function doLogout(){toggleDrawer(false);location.hash="#home";auth.signOut();}
+/* สถานะออนไลน์: ทุกคนอัปเดตเวลา "เห็นล่าสุด" ทุก 1 นาที ถ้าไม่เกิน 2.5 นาที ถือว่าออนไลน์ */
+const touch=()=>{if(me)db.collection("users").doc(me.uid).set({lastSeen:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).catch(()=>{});};
+const isOn=ms=>ms>0&&Date.now()-ms<150000;
+const toMs=t=>t&&t.toMillis?t.toMillis():0;
+let pres={};
+function ago(ms){
+  const m=Math.floor((Date.now()-ms)/6e4); if(m<1)return "เมื่อสักครู่"; if(m<60)return m+" นาทีที่แล้ว";
+  const h=Math.floor(m/60); return h<24?h+" ชม.ที่แล้ว":Math.floor(h/24)+" วันที่แล้ว";
+}
+async function loadPresence(){
+  if(!me||!friends.length)return;
+  const ids=friends.map(f=>f.other);
+  for(let i=0;i<ids.length;i+=30){
+    try{
+      const s=await db.collection("users").where(firebase.firestore.FieldPath.documentId(),"in",ids.slice(i,i+30)).get();
+      s.docs.forEach(d=>{pres[d.id]=toMs(d.data().lastSeen);});
+    }catch(e){}
+  }
+  if(location.hash==="#friends")drawLists();
+}
+ICON.search=svg(`<circle cx='11' cy='11' r='6.5'/><path d='M20 20l-4-4'/>`);
+const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.codePointAt(0))%360;return h;};
+const avatar=(name,on,big)=>`<span class="uav${big?" big":""}" style="--h:${hue(name)}">${esc(([...String(name||"?")][0]||"?").toUpperCase())}${on===undefined?"":`<i class="st${on?" on":""}"></i>`}</span>`;
+const statusHTML=ms=>isOn(ms)?'<div class="ustat on">ออนไลน์</div>':`<div class="ustat">${ms?"ออฟไลน์ · "+ago(ms):"ออฟไลน์"}</div>`;
+function toast(t){
+  const old=document.querySelector(".toast"); if(old)old.remove();
+  const el=document.createElement("div"); el.className="toast"; el.textContent=t; el.setAttribute("role","status");
+  document.body.appendChild(el); setTimeout(()=>el.remove(),2600);
+}
+const rel=id=>friends.some(f=>f.other===id)?"friend":outgoing.some(r=>r.to===id)?"sent":incoming.some(r=>r.from===id)?"recv":"none";
+let sTimer=0,sSeq=0,sRes=[],sQ="",sBusy=false;
+function onSearch(v){
+  clearTimeout(sTimer);
+  const my=++sSeq;
+  sQ=v.trim().replace(/\s+/g," ").toLowerCase(); sRes=[];
+  if(!sQ){sBusy=false;renderResults();return;}
+  sBusy=true; renderResults();
+  const q=sQ;
+  sTimer=setTimeout(async()=>{
+    try{
+      const s=await db.collection("users").where("usernameLower",">=",q).where("usernameLower","<=",q+"\uf8ff").limit(12).get();
+      if(my!==sSeq)return;
+      sRes=s.docs.filter(d=>d.id!==me.uid).map(d=>({id:d.id,...d.data()}));
+    }catch(e){if(my!==sSeq)return;sRes=[];toast("ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง");}
+    sBusy=false; renderResults();
+  },300);
+}
+function renderResults(){
+  const box=$("sres"), fl=$("flists"); if(!box||!fl)return;
+  fl.hidden=!!sQ;
+  if(!sQ){box.innerHTML="";return;}
+  if(sBusy){box.innerHTML='<p class="note">กำลังค้นหา...</p>';return;}
+  const list=[...sRes].sort((a,b)=>(b.usernameLower===sQ)-(a.usernameLower===sQ));
+  box.innerHTML='<div class="sec">ผลการค้นหา</div>'+(list.length?list.map(u=>{
+    const r=rel(u.id), ms=toMs(u.lastSeen);
+    const act=r==="friend"?'<button class="sbtn gray" disabled>เพื่อนกัน</button>'
+      :r==="sent"?'<button class="sbtn gray" disabled>รอการตอบรับ</button>'
+      :r==="recv"?`<button class="sbtn" data-a="ok" data-id="${esc(u.id+"_"+me.uid)}">รับคำขอ</button>`
+      :`<button class="sbtn" data-a="add" data-id="${esc(u.id)}">เพิ่มเพื่อน</button>`;
+    return `<div class="ucard">${avatar(u.username,isOn(ms))}<div class="uinfo"><div class="uname">${esc(u.username)}</div>${statusHTML(ms)}</div><div class="uacts">${act}</div></div>`;
+  }).join(""):`<p class="note">ไม่พบผู้ใช้ที่ขึ้นต้นด้วย “${esc(sQ)}”</p>`);
+}
+async function doLogout(){
+  toggleDrawer(false);location.hash="#home";
+  try{if(me)await db.collection("users").doc(me.uid).set({lastSeen:0},{merge:true});}catch(e){}
+  auth.signOut();
+}
 function syncLogoutBtn(){
   let b=$("logout");
   if(!me){if(b)b.remove();return;}
@@ -173,36 +228,46 @@ function renderMenu(){
 }
 function renderFriends(){
   const p=$("page"); if(!me){p.innerHTML="";return;}
+  sQ="";sRes=[];sBusy=false;++sSeq;
   p.innerHTML=`<a class="back" href="#home">‹ Home</a>
-    <form id="addf"><input id="fname" placeholder="ชื่อผู้ใช้ของเพื่อน" maxlength="16" autocomplete="off"><button class="btn">เพิ่มเพื่อน</button></form>
-    <p id="fmsg" class="note"></p><div id="flists"></div>`;
-  const say=t=>{$("fmsg").textContent=t;};
-  $("addf").onsubmit=async e=>{
-    e.preventDefault(); const i=$("fname"); say("กำลังส่ง...");
-    try{say(await addFriend(i.value));i.value="";}catch(x){say("ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง");}
-  };
-  $("flists").onclick=async e=>{
-    const b=e.target.closest("button[data-a]"); if(!b)return;
-    const id=b.dataset.id, a=b.dataset.a; b.disabled=true;
+    <div class="search"><i style='--i:${ICON.search}'></i><input id="fq" placeholder="ค้นหาชื่อผู้ใช้เพื่อเพิ่มเพื่อน" maxlength="16" autocomplete="off" enterkeyhint="search"><button type="button" id="fclear" class="fx" hidden aria-label="ล้าง">✕</button></div>
+    <div id="sres"></div><div id="flists"></div>`;
+  const q=$("fq");
+  q.oninput=()=>{$("fclear").hidden=!q.value;onSearch(q.value);};
+  $("fclear").onclick=()=>{q.value="";$("fclear").hidden=true;onSearch("");q.focus();};
+  p.onclick=async e=>{
+    const b=e.target.closest("button[data-a]"); if(!b||b.disabled)return;
+    const a=b.dataset.a, id=b.dataset.id; b.disabled=true;
     try{
-      if(a==="ok")await accept(incoming.find(r=>r.id===id));
+      if(a==="add"){const u=sRes.find(x=>x.id===id); await sendRequest(id,u.username); toast("ส่งคำขอให้ "+u.username+" แล้ว");}
+      else if(a==="ok"){await accept(incoming.find(r=>r.id===id)); toast("เป็นเพื่อนกันแล้ว");}
+      else if(a==="okall"){for(const r of incoming.slice())await accept(r);}
       else if(a==="no"||a==="cancel")await db.collection("requests").doc(id).delete();
-      else if(a==="del"&&confirm("ลบเพื่อนคนนี้?"))await db.collection("friends").doc(id).delete();
-    }catch(x){say("ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง");}
+      else if(a==="del"){const f=friends.find(x=>x.id===id); if(f&&confirm("ลบ "+f.name+" ออกจากเพื่อน?"))await db.collection("friends").doc(id).delete();}
+    }catch(x){toast("ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง");}
     b.disabled=false;
   };
-  drawLists();
+  drawLists(); loadPresence();
 }
 function drawLists(){
   const box=$("flists"); if(!box)return;
   if(got.err){box.innerHTML='<p class="note">โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ต และกฎ Firestore</p>';return;}
   if(!(got.i&&got.o&&got.f)){box.innerHTML='<p class="note">กำลังโหลด...</p>';return;}
-  const row=(n,btns)=>`<div class="row"><span class="av">${esc((n||"?")[0]).toUpperCase()}</span><b>${esc(n)}</b><span class="acts">${btns}</span></div>`;
-  const btn=(a,id,t,g)=>`<button${g?' class="ghost"':""} data-a="${a}" data-id="${esc(id)}">${t}</button>`;
+  const fr=friends.map(f=>({...f,ms:pres[f.other]||0})).sort((a,b)=>(isOn(b.ms)-isOn(a.ms))||a.name.localeCompare(b.name));
+  const onN=fr.filter(f=>isOn(f.ms)).length;
   let h="";
-  if(incoming.length)h+="<h3>คำขอเป็นเพื่อน</h3>"+incoming.map(r=>row(r.fromName,btn("ok",r.id,"รับ")+btn("no",r.id,"ปฏิเสธ",1))).join("");
-  if(outgoing.length)h+="<h3>รอการตอบรับ</h3>"+outgoing.map(r=>row(r.toName,btn("cancel",r.id,"ยกเลิก",1))).join("");
-  h+=`<h3>เพื่อนของฉัน (${friends.length})</h3>`+(friends.length?friends.map(f=>row(f.name,btn("del",f.id,"ลบ",1))).join(""):'<p class="note">ยังไม่มีเพื่อน</p>');
+  if(incoming.length){
+    h+=`<div class="sec">คำขอเป็นเพื่อน <span class="pill">${incoming.length}</span>${incoming.length>1?'<button class="link" data-a="okall">รับทั้งหมด</button>':""}</div>`;
+    h+=incoming.map(r=>`<div class="ucard">${avatar(r.fromName)}<div class="uinfo"><div class="uname">${esc(r.fromName)}</div><div class="ustat">อยากเป็นเพื่อนกับคุณ</div></div><div class="uacts"><button class="sbtn" data-a="ok" data-id="${esc(r.id)}">รับ</button><button class="sbtn gray" data-a="no" data-id="${esc(r.id)}">ไม่รับ</button></div></div>`).join("");
+  }
+  h+=`<div class="sec">เพื่อน <span class="pill">${fr.length}</span>${onN?`<small>ออนไลน์ ${onN}</small>`:""}</div>`;
+  h+=fr.length
+    ?'<div class="fgrid">'+fr.map(f=>`<div class="fcard">${avatar(f.name,isOn(f.ms),1)}<div class="uname">${esc(f.name)}</div>${statusHTML(f.ms)}<button class="fmore" data-a="del" data-id="${esc(f.id)}" title="ลบเพื่อน" aria-label="ลบเพื่อน">⋯</button></div>`).join("")+"</div>"
+    :'<div class="fempty">ยังไม่มีเพื่อน<br>ค้นหาชื่อผู้ใช้ด้านบนเพื่อเพิ่มเพื่อน</div>';
+  if(outgoing.length){
+    h+=`<div class="sec">ส่งคำขอแล้ว <span class="pill">${outgoing.length}</span></div>`;
+    h+=outgoing.map(r=>`<div class="ucard">${avatar(r.toName)}<div class="uinfo"><div class="uname">${esc(r.toName)}</div><div class="ustat">รอการตอบรับ</div></div><div class="uacts"><button class="sbtn gray" data-a="cancel" data-id="${esc(r.id)}">ยกเลิก</button></div></div>`).join("");
+  }
   box.innerHTML=h;
 }
 
@@ -249,10 +314,11 @@ if(!ready){
     const low=unhex(u.email||""); myName=u.displayName||low;
     $("auth").hidden=true;
     db.collection("users").doc(u.uid).set({username:myName,usernameLower:low},{merge:true}).catch(()=>{});
-    listen(); show();
+    touch(); listen(); show();
   });
-  setInterval(()=>{if(me)stamp();},6e4);
-  addEventListener("focus",()=>{if(me)stamp();});
+  setInterval(()=>{if(me){stamp();touch();}},6e4);
+  setInterval(()=>{if(me&&location.hash==="#friends")loadPresence();},45e3);
+  addEventListener("focus",()=>{if(me){stamp();touch();}});
 }
 
 if("serviceWorker" in navigator){

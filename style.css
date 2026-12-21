@@ -147,3 +147,37 @@ button:disabled{opacity:.5;cursor:default}
   .drawer-out{display:none}
   .logout-btn{display:flex}
 }
+
+/* Friends แบบ Roblox */
+.search{position:relative;display:flex;align-items:center}
+.search i{position:absolute;left:14px;width:18px;height:18px;background:var(--muted);-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;pointer-events:none}
+.search input{padding:12px 40px 12px 42px;border-radius:14px;background:#f4f7fb;border-color:transparent}
+.search input:focus{background:#fff;border-color:var(--blue)}
+.fx{position:absolute;right:8px;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:13px}
+.fx:hover{background:var(--line)}
+.sec{display:flex;align-items:center;gap:8px;margin:24px 0 10px;font-size:14px;font-weight:700}
+.sec .link{margin-left:auto;padding:0;font-size:13px}
+.sec small{color:#16a34a;font-weight:600;font-size:12px}
+.pill{background:var(--blue-soft);color:var(--blue);font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px}
+.uav{position:relative;width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:18px;background:hsl(var(--h) 80% 90%);color:hsl(var(--h) 55% 36%)}
+.uav.big{width:64px;height:64px;font-size:26px}
+.st{position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;border-radius:50%;background:#c4cbd4;border:2.5px solid #fff}
+.st.on{background:#22c55e}
+.ucard{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+.uinfo{min-width:0;flex:1}
+.uname{font-weight:600;font-size:15px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ustat{font-size:12px;color:var(--muted)}
+.ustat.on{color:#16a34a;font-weight:600}
+.uacts{display:flex;gap:6px}
+.sbtn{border:0;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;background:var(--blue);color:#fff;white-space:nowrap}
+.sbtn.gray{background:#f1f4f8;color:var(--muted)}
+.sbtn:hover:not(:disabled){filter:brightness(.95)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.fcard{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px 12px;border:1px solid var(--line);border-radius:16px;text-align:center;transition:border-color .15s,box-shadow .15s}
+.fcard:hover{border-color:#cfe3ff;box-shadow:0 4px 14px rgba(10,132,255,.08)}
+.fcard .uav{margin-bottom:6px}
+.fmore{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:18px;line-height:1}
+.fmore:hover{background:#ffecec;color:#d33}
+.fempty{text-align:center;color:var(--muted);padding:28px 12px;border:1px dashed var(--line);border-radius:16px;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:#14202e;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px rgba(20,32,46,.25);max-width:90vw}
+@media (min-width:800px){.toast{bottom:28px}}
