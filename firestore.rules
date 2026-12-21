@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function other(users) { return users[0] == request.auth.uid ? users[1] : users[0]; }
+
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid;
+    }
+    match /requests/{id} {
+      allow read, delete: if request.auth != null
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.from == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.to;
+    }
+    match /friends/{id} {
+      allow read, delete: if request.auth != null && request.auth.uid in resource.data.users;
+      allow create: if request.auth != null
+        && request.resource.data.users.size() == 2
+        && request.auth.uid in request.resource.data.users
+        && exists(/databases/$(db)/documents/requests/$(other(request.resource.data.users) + '_' + request.auth.uid));
+    }
+    // แชท: ใช้ id เดียวกับเอกสารเพื่อน (uid สองคนเรียงกัน) จึงแชทได้เฉพาะเพื่อนกัน
+    match /chats/{cid} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.users;
+      allow create: if request.auth != null
+        && request.resource.data.users.size() == 2
+        && cid == request.resource.data.users[0] + '_' + request.resource.data.users[1]
+        && request.auth.uid in request.resource.data.users
+        && exists(/databases/$(db)/documents/friends/$(cid));
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.users
+        && request.resource.data.users == resource.data.users;
+
+      match /messages/{mid} {
+        allow read: if request.auth != null
+          && request.auth.uid in get(/databases/$(db)/documents/friends/$(cid)).data.users;
+        allow create: if request.auth != null
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.auth.uid in get(/databases/$(db)/documents/friends/$(cid)).data.users;
+      }
+    }
+  }
+}
